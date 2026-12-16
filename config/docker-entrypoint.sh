@@ -15,7 +15,6 @@ APP_ENV="${APP_ENV:-prod}"
 APP_DEBUG="${APP_DEBUG:-false}"
 XDEBUG="${XDEBUG:-0}"
 # Project directories: not created by default (set to 1 to create them)
-CREATE_LOG_DIR="${CREATE_LOG_DIR:-0}"
 CREATE_CACHE_DIR="${CREATE_CACHE_DIR:-0}"
 
 IS_ROOT=0
@@ -120,16 +119,17 @@ export COMPOSER_HOME="${COMPOSER_HOME:-/tmp/.composer}"
 # ---------- Working dirs ----------
 prepare_dir() {
   mkdir -p "$1" 2>/dev/null || { echo "WARN: cannot create $1"; return 0; }
-  [ "$IS_ROOT" = "1" ] && chown -R www-data:www-data "$1"
+  if [ "$IS_ROOT" = "1" ]; then
+    chown -R www-data:www-data "$1" || echo "WARN: cannot chown $1"
+  fi
   return 0
 }
-case "${CREATE_LOG_DIR}" in 1|true) prepare_dir "$WEBSITE_DIR/docker-log/php" ;; esac
 case "${CREATE_CACHE_DIR}" in 1|true) prepare_dir "$WEBSITE_DIR/var/cache" ;; esac
 [ "$PHP_SESSION_SAVE_PATH" = "/tmp" ] || case "$PHP_SESSION_SAVE_PATH" in /*) prepare_dir "$PHP_SESSION_SAVE_PATH" ;; esac
 
 # ---------- Xdebug (installed in the image, enabled on demand) ----------
 case "${XDEBUG}" in 1|true)
-  prepare_dir "$WEBSITE_DIR/docker-log/xdebug"
+  prepare_dir "$WEBSITE_DIR/var/log/xdebug"
   cat > "$PHP_RUN_DIR/conf.d/99-xdebug.ini" <<XDEBUG_INI
 [xdebug]
 zend_extension=xdebug.so
@@ -140,10 +140,10 @@ xdebug.client_port=9000
 xdebug.max_nesting_level=500
 xdebug.client_enable=On
 xdebug.profiler_append=On
-xdebug.log=$WEBSITE_DIR/docker-log/xdebug/xdebug.log
+xdebug.log=$WEBSITE_DIR/var/log/xdebug/xdebug.log
 xdebug.log_level=7
 xdebug.idekey=PHPSTORM
-xdebug.output_dir=$WEBSITE_DIR/docker-log/xdebug/
+xdebug.output_dir=$WEBSITE_DIR/var/log/xdebug/
 XDEBUG_INI
   ;;
 esac
@@ -157,10 +157,15 @@ echo "FPM: pm=${FPM_PM} max_children=${FPM_MAX_CHILDREN} | xdebug=${XDEBUG}"
 # Set SCRIPT_AUTO=0 on cron/secondary services: replicas would each run it.
 if [ "${SCRIPT_AUTO}" = "1" ] && [ -f "$WEBSITE_DIR/script-auto/run.sh" ]; then
   echo "Start script auto"
+  # A failing script only prints a warning: PHP-FPM still starts (no restart loop)
+  SCRIPT_AUTO_STATUS=0
   if [ "$IS_ROOT" = "1" ]; then
-    su-exec www-data /bin/sh "$WEBSITE_DIR/script-auto/run.sh"
+    su-exec www-data /bin/sh "$WEBSITE_DIR/script-auto/run.sh" || SCRIPT_AUTO_STATUS=$?
   else
-    /bin/sh "$WEBSITE_DIR/script-auto/run.sh"
+    /bin/sh "$WEBSITE_DIR/script-auto/run.sh" || SCRIPT_AUTO_STATUS=$?
+  fi
+  if [ "$SCRIPT_AUTO_STATUS" != "0" ]; then
+    echo "WARN: script-auto/run.sh failed (exit code $SCRIPT_AUTO_STATUS), starting PHP-FPM anyway"
   fi
 else
   echo "No script auto"

@@ -43,12 +43,9 @@ docker run --rm -u 3001:3001 -e SCRIPT_AUTO=0 australproject/php:8.4 php -i | gr
 |---|---|---|
 | `APP_ENV` | `prod` | `prod` or `dev` |
 | `APP_DEBUG` | `false` | `0`/`false` or `1`/`true`; enables `display_errors` and `E_ALL` |
-| `XDEBUG` | `0` | `1` loads Xdebug 3 (client port 9000) |
-| `SCRIPT_AUTO` | `1` | `1` runs `script-auto/run.sh` if it exists. Set `0` on cron and secondary services |
-| `CREATE_LOG_DIR` | `0` | `1`/`true` creates `docker-log/php` in the website directory at start-up. Not created by default |
+| `XDEBUG` | `0` | `1` loads Xdebug 3 (client port 9000); log and profiles in `var/log/xdebug` |
+| `SCRIPT_AUTO` | `1` | `1` runs `script-auto/run.sh` if it exists; if it fails, a warning is printed and PHP-FPM starts anyway. Set `0` on cron and secondary services |
 | `CREATE_CACHE_DIR` | `0` | `1`/`true` creates `var/cache` in the website directory at start-up. Not created by default |
-
-> `docker-log/xdebug` is still created when `XDEBUG=1`.
 
 **PHP (`php.ini`)**
 
