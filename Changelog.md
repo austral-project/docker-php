@@ -1,6 +1,12 @@
 Changelog
 =========
 
+### Version PHP 8.0 (2026-12-16)
+* Delete creation of `var/docker-log/php` at start-up (all logs go to `docker logs`)
+* Update Xdebug log and profiles directory to `var/log/xdebug` (was `var/docker-log/xdebug`)
+* Update start-up: a failing `chown` of a working directory only prints a warning instead of stopping the container
+* Update `SCRIPT_AUTO`: a failing `script-auto/run.sh` only prints a warning with its exit code; PHP-FPM starts anyway (no restart loop)
+
 ### Version PHP 8.0 (2026-10-07)
 * Add env vars `CREATE_LOG_DIR` and `CREATE_CACHE_DIR` (`1`/`true` to enable)
 * Update start-up: `docker-log/php` and `var/cache` are no longer created by default (set `CREATE_LOG_DIR=1` / `CREATE_CACHE_DIR=1` to restore the previous behaviour)
