@@ -141,6 +141,10 @@ RUN mkdir -p /tmp/php /home/www-data/website /home/www-data/.composer \
     && chmod 1777 /tmp/php \
     && chown -R www-data:www-data /home/www-data
 ENV PHP_RUN_DIR=/tmp/php
+# The entrypoint exports these too, but "docker exec" does not run it: without them, the CLI would ignore the rendered
+# php.ini (memory_limit 128M). The directories that do not exist are skipped by PHP.
+ENV PHPRC=${PHP_RUN_DIR} \
+    PHP_INI_SCAN_DIR=/etc/php${PHP_VERSION}/conf.d:${PHP_RUN_DIR}/conf.d:/overrides/conf.d
 
 WORKDIR /home/www-data/website
 ENTRYPOINT ["/docker-entrypoint.sh"]

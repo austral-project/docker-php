@@ -20,13 +20,24 @@ CREATE_CACHE_DIR="${CREATE_CACHE_DIR:-0}"
 IS_ROOT=0
 [ "$(id -u)" = "0" ] && IS_ROOT=1
 
+# ---------- Messages ----------
+# stdout belongs to the command: tools such as PhpStorm parse the output of
+# "docker run <image> php ...". Start-up messages are only printed for PHP-FPM,
+# warnings always go to stderr.
+IS_FPM=0
+case "${1:-}" in php-fpm|php-fpm[0-9]*) IS_FPM=1 ;; esac
+
+info() { if [ "$IS_FPM" = "1" ]; then echo "$*"; fi; }
+warn() { echo "WARN: $*" >&2; }
+
 # ---------- PHP settings (all overridable with env vars) ----------
 PHP_MEMORY_LIMIT="${PHP_MEMORY_LIMIT:-256M}"
 PHP_MAX_EXECUTION_TIME="${PHP_MAX_EXECUTION_TIME:-120}"
 PHP_MAX_INPUT_TIME="${PHP_MAX_INPUT_TIME:-120}"
 PHP_MAX_INPUT_VARS="${PHP_MAX_INPUT_VARS:-5000}"
-PHP_POST_MAX_SIZE="${PHP_POST_MAX_SIZE:-1G}"
-PHP_UPLOAD_MAX_FILESIZE="${PHP_UPLOAD_MAX_FILESIZE:-1G}"
+# Larger than PHP_UPLOAD_MAX_FILESIZE: the request also contains the form fields
+PHP_POST_MAX_SIZE="${PHP_POST_MAX_SIZE:-528M}"
+PHP_UPLOAD_MAX_FILESIZE="${PHP_UPLOAD_MAX_FILESIZE:-512M}"
 # Replicas: use a shared handler, e.g. "tcp://redis:6379" with PHP_SESSION_SAVE_HANDLER=redis
 PHP_SESSION_SAVE_PATH="${PHP_SESSION_SAVE_PATH:-/tmp}"
 PHP_SESSION_SAVE_HANDLER="${PHP_SESSION_SAVE_HANDLER:-files}"
@@ -90,7 +101,7 @@ mkdir -p "$PHP_RUN_DIR/fpm/pool.d" "$PHP_RUN_DIR/conf.d"
 
 render() { # render <template-name> <override-name> <destination>
   if [ -f "$OVERRIDES_DIR/$2" ]; then
-    echo "Config: using override $OVERRIDES_DIR/$2"
+    info "Config: using override $OVERRIDES_DIR/$2"
     cp "$OVERRIDES_DIR/$2" "$3"
   else
     envsubst "$VARS" < "$TEMPLATE_DIR/$1" > "$3"
@@ -118,9 +129,9 @@ export COMPOSER_HOME="${COMPOSER_HOME:-/tmp/.composer}"
 
 # ---------- Working dirs ----------
 prepare_dir() {
-  mkdir -p "$1" 2>/dev/null || { echo "WARN: cannot create $1"; return 0; }
+  mkdir -p "$1" 2>/dev/null || { warn "cannot create $1"; return 0; }
   if [ "$IS_ROOT" = "1" ]; then
-    chown -R www-data:www-data "$1" || echo "WARN: cannot chown $1"
+    chown -R www-data:www-data "$1" || warn "cannot chown $1"
   fi
   return 0
 }
@@ -148,27 +159,28 @@ XDEBUG_INI
   ;;
 esac
 
-echo "App ENV: ${APP_ENV}, Debug: ${APP_DEBUG}, UID: $(id -u), GID: $(id -g)"
-echo "Opcache: enabled=${OPCACHE_ENABLED} validate_timestamps=${OPCACHE_VALIDATE_TIMESTAMPS} memory=${OPCACHE_MEMORY}M"
-echo "PHP: memory_limit=${PHP_MEMORY_LIMIT} post_max_size=${PHP_POST_MAX_SIZE} upload_max_filesize=${PHP_UPLOAD_MAX_FILESIZE}"
-echo "FPM: pm=${FPM_PM} max_children=${FPM_MAX_CHILDREN} | xdebug=${XDEBUG}"
+info "App ENV: ${APP_ENV}, Debug: ${APP_DEBUG}, UID: $(id -u), GID: $(id -g)"
+info "Opcache: enabled=${OPCACHE_ENABLED} validate_timestamps=${OPCACHE_VALIDATE_TIMESTAMPS} memory=${OPCACHE_MEMORY}M"
+info "PHP: memory_limit=${PHP_MEMORY_LIMIT} post_max_size=${PHP_POST_MAX_SIZE} upload_max_filesize=${PHP_UPLOAD_MAX_FILESIZE}"
+info "FPM: pm=${FPM_PM} max_children=${FPM_MAX_CHILDREN} | xdebug=${XDEBUG}"
 
 # ---------- Optional per-project start script ----------
 # Set SCRIPT_AUTO=0 on cron/secondary services: replicas would each run it.
 if [ "${SCRIPT_AUTO}" = "1" ] && [ -f "$WEBSITE_DIR/script-auto/run.sh" ]; then
-  echo "Start script auto"
+  info "Start script auto"
   # A failing script only prints a warning: PHP-FPM still starts (no restart loop)
+  # Its output goes to stderr to keep stdout clean (still in "docker logs")
   SCRIPT_AUTO_STATUS=0
   if [ "$IS_ROOT" = "1" ]; then
-    su-exec www-data /bin/sh "$WEBSITE_DIR/script-auto/run.sh" || SCRIPT_AUTO_STATUS=$?
+    su-exec www-data /bin/sh "$WEBSITE_DIR/script-auto/run.sh" >&2 || SCRIPT_AUTO_STATUS=$?
   else
-    /bin/sh "$WEBSITE_DIR/script-auto/run.sh" || SCRIPT_AUTO_STATUS=$?
+    /bin/sh "$WEBSITE_DIR/script-auto/run.sh" >&2 || SCRIPT_AUTO_STATUS=$?
   fi
   if [ "$SCRIPT_AUTO_STATUS" != "0" ]; then
-    echo "WARN: script-auto/run.sh failed (exit code $SCRIPT_AUTO_STATUS), starting PHP-FPM anyway"
+    warn "script-auto/run.sh failed (exit code $SCRIPT_AUTO_STATUS), starting anyway"
   fi
 else
-  echo "No script auto"
+  info "No script auto"
 fi
 
 # ---------- Main process ----------

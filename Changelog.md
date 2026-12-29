@@ -1,6 +1,15 @@
 Changelog
 =========
 
+### Version PHP 8.4 (2026-12-29)
+* Fix PHP interpreter detection in PhpStorm: start-up messages are only printed when the container runs PHP-FPM, the output of other commands (`php -v`, `composer`...) is no longer polluted
+* Update warnings and `script-auto/run.sh` output: written to stderr (still in `docker logs`)
+* Update README: PhpStorm interpreter section, default values aligned with the entrypoint
+* Update `PHP_UPLOAD_MAX_FILESIZE` default from 1G to 512M and `PHP_POST_MAX_SIZE` default from 1G to 528M
+
+### Version PHP 8.4 (2026-12-27)
+* Fix PHP settings ignored by `docker exec`: `PHPRC` and `PHP_INI_SCAN_DIR` are set in the image, the CLI reads the configuration rendered at start-up (`PHP_MEMORY_LIMIT`, `/overrides`, `XDEBUG`...) instead of the PHP defaults
+
 ### Version PHP 8.4 (2026-12-16)
 * Delete env var `CREATE_LOG_DIR`: `docker-log/php` is no longer created (all logs go to `docker logs`)
 * Update Xdebug log and profiles directory to `var/log/xdebug` (was `docker-log/xdebug`)
